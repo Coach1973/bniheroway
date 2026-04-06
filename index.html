@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>英雄戰力培訓階梯 V5.5 (可編輯版)</title>
+    
+    <!-- 1. 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 2. 設定 Tailwind Config -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        cyan: { 400: '#22d3ee', 500: '#06b6d4', 900: '#164e63' },
+                        emerald: { 400: '#34d399', 500: '#10b981', 900: '#064e3b' },
+                        amber: { 400: '#fbbf24', 500: '#f59e0b', 900: '#78350f' },
+                        indigo: { 300: '#a5b4fc', 400: '#818cf8', 500: '#6366f1', 900: '#312e81' },
+                    },
+                    fontFamily: {
+                        sans: ['Noto Sans TC', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- 3. 引入 React 和 Babel -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- 4. 引入 Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+
+    <style>
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #050B14; color: white; }
+        .blur-xl { filter: blur(24px); }
+        .backdrop-blur-md { backdrop-filter: blur(12px); }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // 圖示組件封裝
+        const Icon = ({ name, size = 24, className = "" }) => {
+            React.useEffect(() => {
+                lucide.createIcons();
+            }, [name]);
+            return <i data-lucide={name} width={size} height={size} className={className}></i>;
+        };
+
+        const { useState, useEffect } = React;
+
+        const HeroLearningStairway = () => {
+            const [activeStep, setActiveStep] = useState(1);
+            const [activeTopStep, setActiveTopStep] = useState(1);
+            const [showToast, setShowToast] = useState(false);
+            const [isAdminMode, setIsAdminMode] = useState(false); // 管理員模式開關
+            const [editModalOpen, setEditModalOpen] = useState(false);
+            const [currentEditItem, setCurrentEditItem] = useState(null); // 當前正在編輯的項目
+            const [editUrl, setEditUrl] = useState("");
+
+            // 預設資料
+            const initialWorkshops = [
+                { id: 1, title: "1對1工作坊", sub: "Deep Connection", icon: "users", desc: "建立深度信任，挖掘潛在商機。", url: "#" },
+                { id: 2, title: "簡報工作坊", sub: "Presentation", icon: "mic", desc: "精準表達價值，60秒抓住人心。", url: "#" },
+                { id: 3, title: "引薦工作坊", sub: "Referral Mastery", icon: "gift", desc: "學會給予引薦，啟動互惠循環。", url: "#" },
+                { id: 4, title: "PT 工作坊", sub: "Power Team", icon: "shield", desc: "組建核心戰隊，發揮加乘效應。", url: "#" },
+                { id: 5, title: "導師工作坊", sub: "Mentoring", icon: "crown", desc: "傳承經驗，協助新會員成長。", url: "#" },
+                { id: 6, title: "成功藍圖", sub: "Success Blueprint", icon: "map", desc: "設定目標軌跡，檢視成長數據。", url: "#" },
+                { id: 7, title: "留員計劃", sub: "Retention Plan", icon: "anchor", desc: "鞏固團隊文化，創造長期價值。", url: "#" }
+            ];
+
+            const initialTopWorkshops = [
+                { id: 1, title: "M1 啟動培訓", sub: "Launch Training", icon: "zap", desc: "掌握分會啟動關鍵，點燃團隊動能，從0到1的領袖必修課。", url: "#" },
+                { id: 2, title: "M2 支持成長", sub: "Growth Support", icon: "trending-up", desc: "學習如何支持會員突破瓶頸，運用數據與系統帶動分會成長。", url: "#" },
+                { id: 3, title: "DnA 培訓", sub: "Director & Ambassador", icon: "dna", desc: "學習如何管理與輔導多個分會。", url: "#" },
+                { id: 4, title: "董事顧問培訓", sub: "Consultant Mastery", icon: "briefcase", desc: "最高階策略思維，成為區域發展的核心大腦，引領影視宇宙。", url: "#" }
+            ];
+            
+            const initialLtTrainings = {
+                new: { title: "新領導團隊培訓", month: "2月", url: "#" },
+                mid: { title: "領導團隊期中訓", month: "8月", url: "#" }
+            };
+            
+            const initialMspTrainings = {
+                basic: { title: "初階 MSP", url: "#" },
+                advanced: { title: "進階 MSP", url: "#" }
+            };
+
+            // 狀態管理 (優先讀取 localStorage)
+            const [workshops, setWorkshops] = useState(() => {
+                const saved = localStorage.getItem('workshops_v5_5');
+                return saved ? JSON.parse(saved) : initialWorkshops;
+            });
+            const [topWorkshops, setTopWorkshops] = useState(() => {
+                const saved = localStorage.getItem('topWorkshops_v5_5');
+                return saved ? JSON.parse(saved) : initialTopWorkshops;
+            });
+            const [ltTrainings, setLtTrainings] = useState(() => {
+                const saved = localStorage.getItem('ltTrainings_v5_5');
+                return saved ? JSON.parse(saved) : initialLtTrainings;
+            });
+            const [mspTrainings, setMspTrainings] = useState(() => {
+                const saved = localStorage.getItem('mspTrainings_v5_5');
+                return saved ? JSON.parse(saved) : initialMspTrainings;
+            });
+
+            // 存檔監聽
+            useEffect(() => { localStorage.setItem('workshops_v5_5', JSON.stringify(workshops)); }, [workshops]);
+            useEffect(() => { localStorage.setItem('topWorkshops_v5_5', JSON.stringify(topWorkshops)); }, [topWorkshops]);
+            useEffect(() => { localStorage.setItem('ltTrainings_v5_5', JSON.stringify(ltTrainings)); }, [ltTrainings]);
+            useEffect(() => { localStorage.setItem('mspTrainings_v5_5', JSON.stringify(mspTrainings)); }, [mspTrainings]);
+
+
+            const currentWorkshop = workshops.find(w => w.id === activeStep);
+            const currentTopWorkshop = topWorkshops.find(w => w.id === activeTopStep);
+
+            // Handlers
+            const nextStep = () => setActiveStep(prev => prev === workshops.length ? 1 : prev + 1);
+            const prevStep = () => setActiveStep(prev => prev === 1 ? workshops.length : prev - 1);
+            const nextTopStep = () => setActiveTopStep(prev => prev === topWorkshops.length ? 1 : prev + 1);
+            const prevTopStep = () => setActiveTopStep(prev => prev === 1 ? topWorkshops.length : prev - 1);
+
+            // 編輯功能
+            const openEdit = (type, id = null, key = null) => {
+                let currentUrl = "";
+                if (type === 'workshop') currentUrl = workshops.find(w => w.id === id).url;
+                else if (type === 'topWorkshop') currentUrl = topWorkshops.find(w => w.id === id).url;
+                else if (type === 'lt') currentUrl = ltTrainings[key].url;
+                else if (type === 'msp') currentUrl = mspTrainings[key].url;
+
+                setCurrentEditItem({ type, id, key });
+                setEditUrl(currentUrl);
+                setEditModalOpen(true);
+            };
+
+            const saveEdit = () => {
+                if (!currentEditItem) return;
+                const { type, id, key } = currentEditItem;
+
+                if (type === 'workshop') {
+                    setWorkshops(prev => prev.map(w => w.id === id ? { ...w, url: editUrl } : w));
+                } else if (type === 'topWorkshop') {
+                    setTopWorkshops(prev => prev.map(w => w.id === id ? { ...w, url: editUrl } : w));
+                } else if (type === 'lt') {
+                    setLtTrainings(prev => ({ ...prev, [key]: { ...prev[key], url: editUrl } }));
+                } else if (type === 'msp') {
+                    setMspTrainings(prev => ({ ...prev, [key]: { ...prev[key], url: editUrl } }));
+                }
+
+                setEditModalOpen(false);
+                alert("網址已更新並儲存！");
+            };
+            
+            // Copy Code Handler (維持原樣)
+             const handleCopySource = () => {
+                const html = document.documentElement.outerHTML;
+                const fallbackCopyTextToClipboard = (text) => {
+                    const textArea = document.createElement("textarea");
+                    textArea.value = text;
+                    textArea.style.top = "0"; textArea.style.left = "0"; textArea.style.position = "fixed"; textArea.style.opacity = "0";
+                    document.body.appendChild(textArea); textArea.focus(); textArea.select();
+                    try { document.execCommand('copy'); setShowToast(true); setTimeout(() => setShowToast(false), 3000); } 
+                    catch (err) { alert("複製失敗"); }
+                    document.body.removeChild(textArea);
+                }
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                     navigator.clipboard.writeText(html).then(() => { setShowToast(true); setTimeout(() => setShowToast(false), 3000); }).catch(err => fallbackCopyTextToClipboard(html));
+                } else { fallbackCopyTextToClipboard(html); }
+            };
+
+
+            return (
+                <div className="min-h-screen bg-[#050B14] text-white font-sans overflow-x-hidden relative selection:bg-cyan-500 selection:text-black pb-20">
+                    
+                    {/* Background Effects */}
+                    <div className="fixed inset-0 pointer-events-none">
+                        <div className="absolute inset-0 bg-[linear-gradient(rgba(0,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(0,255,255,0.03)_1px,transparent_1px)] bg-[size:40px_40px]"></div>
+                        <div className="absolute top-0 left-1/4 w-96 h-96 bg-blue-600/20 rounded-full blur-[120px]"></div>
+                        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-purple-600/20 rounded-full blur-[120px]"></div>
+                        <div className="absolute left-1/2 -translate-x-1/2 bottom-0 w-full md:w-1/2 h-full bg-gradient-to-t from-cyan-900/10 via-transparent to-transparent blur-xl"></div>
+                    </div>
+
+                    <div className="relative z-10 max-w-6xl mx-auto px-4 py-12 md:py-20 flex flex-col items-center">
+                        
+                        {/* Header */}
+                        <div className="text-center mb-16 animate-pulse-slow relative w-full">
+                            {/* Admin Switch */}
+                            <div className="absolute top-0 right-0 flex items-center space-x-2 bg-gray-800/50 p-2 rounded-lg cursor-pointer hover:bg-gray-700/50 transition" onClick={() => setIsAdminMode(!isAdminMode)}>
+                                <span className={`text-xs ${isAdminMode ? 'text-green-400' : 'text-gray-500'}`}>編輯模式</span>
+                                <div className={`w-8 h-4 rounded-full p-0.5 flex transition-colors ${isAdminMode ? 'bg-green-500 justify-end' : 'bg-gray-600 justify-start'}`}>
+                                    <div className="w-3 h-3 bg-white rounded-full"></div>
+                                </div>
+                            </div>
+                            
+                            <div className="inline-flex items-center space-x-2 border border-cyan-500/30 bg-cyan-900/20 px-4 py-1 rounded-full mb-4 backdrop-blur-md shadow-[0_0_15px_rgba(6,182,212,0.3)]">
+                                <Icon name="zap" size={14} className="text-cyan-400" />
+                                <span className="text-xs font-mono text-cyan-300 tracking-widest uppercase">System Online</span>
+                            </div>
+                            <h1 className="text-4xl md:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-b from-white to-cyan-200 mb-2 drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]">
+                                英雄戰力培訓階梯
+                            </h1>
+                            <p className="text-cyan-400/60 font-mono text-sm tracking-[0.3em] uppercase">Hero Power Training Stairway</p>
+                        </div>
+
+                        {/* Staircase Structure */}
+                        <div className="w-full max-w-5xl flex flex-col space-y-12 space-y-reverse items-center">
+                            
+                            {/* --- TIER 4: TOP-TIER TRAINING --- */}
+                            <div className="group relative w-full md:w-2/3 mx-auto z-40 mb-12">
+                                <div className="absolute -inset-1 bg-gradient-to-r from-indigo-500 via-slate-400 to-indigo-500 rounded-2xl blur-lg opacity-40 group-hover:opacity-60 transition duration-500"></div>
+                                <div className="relative bg-[#0F1221]/90 backdrop-blur-xl border-y border-indigo-400/50 rounded-2xl p-6 md:p-8 shadow-[0_0_50px_rgba(99,102,241,0.25)] min-h-[300px] flex items-center justify-between overflow-hidden">
+                                    
+                                    <button onClick={prevTopStep} className="hidden md:flex items-center justify-center w-16 h-16 bg-gradient-to-br from-slate-700 to-[#0a0a1a] border-2 border-indigo-400 hover:border-white text-indigo-300 hover:text-white rounded-xl shadow-[0_4px_0_rgb(49,46,129),0_0_20px_rgba(99,102,241,0.4)] active:shadow-none active:translate-y-1 transition-all duration-200 z-20 group/btn">
+                                        <Icon name="chevron-left" size={32} className="group-hover/btn:scale-110 transition-transform"/>
+                                    </button>
+
+                                    <div className="flex-1 flex flex-col items-center text-center relative z-10 px-4">
+                                        <div className="mb-4 flex items-center space-x-2 text-indigo-300/80 font-mono text-[10px] tracking-[0.2em] uppercase border border-indigo-500/30 px-3 py-1 rounded bg-indigo-900/20">
+                                            <Icon name="crown" size={12} className="mr-1"/> <span>最高階培訓</span>
+                                        </div>
+                                        <div className="relative mb-4">
+                                            <div className="absolute inset-0 bg-indigo-400/30 blur-xl rounded-full"></div>
+                                            <div className="relative z-10 text-indigo-200 drop-shadow-[0_0_15px_rgba(165,180,252,0.9)]">
+                                                <Icon name={currentTopWorkshop.icon} size={64} />
+                                            </div>
+                                        </div>
+                                        <h2 className="text-3xl md:text-4xl font-black text-white mb-1 drop-shadow-md">{currentTopWorkshop.title}</h2>
+                                        <p className="text-indigo-300 text-xs font-mono tracking-widest uppercase mb-4">{currentTopWorkshop.sub}</p>
+                                        <p className="text-slate-300 text-base md:text-lg max-w-lg leading-relaxed font-medium mb-6">{currentTopWorkshop.desc}</p>
+                                        
+                                        <div className="flex items-center space-x-2">
+                                            <a href={currentTopWorkshop.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center px-6 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-full shadow-lg shadow-indigo-500/30 transition-all transform hover:scale-105 active:scale-95 group/link">
+                                                <span>立即報名</span>
+                                                <Icon name="arrow-right" size={16} className="ml-2 group-hover/link:translate-x-1 transition-transform"/>
+                                            </a>
+                                            {isAdminMode && (
+                                                <button onClick={() => openEdit('topWorkshop', currentTopWorkshop.id)} className="p-2 bg-gray-700 hover:bg-gray-600 rounded-full text-white transition">
+                                                    <Icon name="edit-2" size={16} />
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        <div className="flex md:hidden items-center justify-between w-full mt-6 gap-4">
+                                            <button onClick={prevTopStep} className="p-3 bg-indigo-900/50 border border-indigo-500/50 rounded-lg text-indigo-300"><Icon name="chevron-left" size={20}/></button>
+                                            <div className="flex space-x-1">
+                                                {topWorkshops.map(w => <div key={w.id} className={`h-1 rounded-full transition-all ${activeTopStep === w.id ? 'w-4 bg-indigo-400' : 'w-1 bg-indigo-900'}`}></div>)}
+                                            </div>
+                                            <button onClick={nextTopStep} className="p-3 bg-indigo-900/50 border border-indigo-500/50 rounded-lg text-indigo-300"><Icon name="chevron-right" size={20}/></button>
+                                        </div>
+                                    </div>
+
+                                    <button onClick={nextTopStep} className="hidden md:flex items-center justify-center w-16 h-16 bg-gradient-to-br from-slate-700 to-[#0a0a1a] border-2 border-indigo-400 hover:border-white text-indigo-300 hover:text-white rounded-xl shadow-[0_4px_0_rgb(49,46,129),0_0_20px_rgba(99,102,241,0.4)] active:shadow-none active:translate-y-1 transition-all duration-200 z-20 group/btn">
+                                        <Icon name="chevron-right" size={32} className="group-hover/btn:scale-110 transition-transform"/>
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* --- TIER 3: CORE SKILLS --- */}
+                            <div className="group relative w-full z-30 my-4">
+                                <div className="absolute -inset-1 bg-gradient-to-r from-amber-600/20 via-yellow-500/20 to-amber-600/20 rounded-2xl blur opacity-20 group-hover:opacity-40 transition duration-500"></div>
+                                <div className="relative bg-[#0F1221]/80 backdrop-blur-lg border-y border-amber-500/40 rounded-2xl p-4 md:p-8 shadow-[0_0_40px_rgba(245,158,11,0.1)] min-h-[360px] flex items-center justify-between">
+                                    
+                                    <button onClick={prevStep} className="hidden md:flex items-center justify-center w-20 h-20 bg-gradient-to-br from-amber-800 to-black border-2 border-amber-500 hover:border-yellow-200 text-amber-500 hover:text-yellow-100 rounded-full shadow-[0_0_20px_rgba(245,158,11,0.3),inset_0_0_10px_rgba(0,0,0,0.5)] hover:shadow-[0_0_30px_rgba(245,158,11,0.6)] active:scale-95 transition-all duration-200 z-20">
+                                        <Icon name="chevron-left" size={40} />
+                                    </button>
+
+                                    <div className="flex-1 flex flex-col items-center justify-center text-center relative z-10 px-4">
+                                        <div className="mb-6 flex items-center space-x-2 text-amber-500/60 font-mono text-xs tracking-[0.2em] uppercase border border-amber-500/20 px-3 py-1 rounded-full">
+                                            <Icon name="layout-grid" size={12} className="mr-1"/> <span>Core Module {activeStep}/7</span>
+                                        </div>
+                                        <div className="relative mb-6 group/icon">
+                                            <div className="absolute inset-0 bg-amber-500/20 blur-2xl rounded-full animate-pulse"></div>
+                                            <div className="relative w-32 h-32 md:w-40 md:h-40 bg-gradient-to-b from-amber-900/40 to-black border-2 border-amber-500 rounded-full flex items-center justify-center shadow-[0_0_30px_rgba(245,158,11,0.3)] ring-4 ring-amber-500/10">
+                                                <div className="text-amber-400 drop-shadow-[0_0_15px_rgba(251,191,36,0.8)] transform group-hover/icon:scale-110 transition-transform duration-500">
+                                                    <Icon name={currentWorkshop.icon} size={80} />
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <h3 className="text-3xl md:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-100 via-amber-300 to-yellow-500 mb-2 drop-shadow-sm">{currentWorkshop.title}</h3>
+                                        <p className="text-amber-500/60 text-sm font-mono tracking-widest uppercase mb-6">{currentWorkshop.sub}</p>
+                                        <p className="text-amber-100 text-lg md:text-xl font-medium max-w-xl leading-relaxed mb-6">{currentWorkshop.desc}</p>
+                                        
+                                        <div className="flex items-center space-x-2">
+                                            <a href={currentWorkshop.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center px-6 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-full shadow-lg shadow-amber-500/30 transition-all transform hover:scale-105 active:scale-95 group/link">
+                                                <span>立即報名</span>
+                                                <Icon name="arrow-right" size={16} className="ml-2 group-hover/link:translate-x-1 transition-transform"/>
+                                            </a>
+                                            {isAdminMode && (
+                                                <button onClick={() => openEdit('workshop', currentWorkshop.id)} className="p-2 bg-gray-700 hover:bg-gray-600 rounded-full text-white transition">
+                                                    <Icon name="edit-2" size={16} />
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        <div className="flex md:hidden items-center justify-between w-full mt-8 gap-4">
+                                            <button onClick={prevStep} className="p-3 bg-amber-900/50 border border-amber-500/50 rounded-full text-amber-400"><Icon name="chevron-left" size={24}/></button>
+                                            <div className="flex space-x-1">
+                                                {workshops.map(w => <div key={w.id} className={`h-1.5 rounded-full transition-all ${activeStep === w.id ? 'w-4 bg-amber-500' : 'w-1.5 bg-amber-900'}`}></div>)}
+                                            </div>
+                                            <button onClick={nextStep} className="p-3 bg-amber-900/50 border border-amber-500/50 rounded-full text-amber-400"><Icon name="chevron-right" size={24}/></button>
+                                        </div>
+                                    </div>
+
+                                    <button onClick={nextStep} className="hidden md:flex items-center justify-center w-20 h-20 bg-gradient-to-br from-amber-800 to-black border-2 border-amber-500 hover:border-yellow-200 text-amber-500 hover:text-yellow-100 rounded-full shadow-[0_0_20px_rgba(245,158,11,0.3),inset_0_0_10px_rgba(0,0,0,0.5)] active:scale-95 transition-all duration-200 z-20">
+                                        <Icon name="chevron-right" size={40} />
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* --- TIER 2: LT TRAINING (DUAL CORE) --- */}
+                            <div className="relative w-full z-20 mb-8 mt-4 flex flex-col items-center">
+                                <div className="w-px h-8 bg-emerald-500/50 mb-2"></div>
+                                <div className="relative w-full md:w-2/3 h-8 border-t border-l border-r border-emerald-500/30 rounded-t-3xl mb-4 hidden md:block"></div>
+                                <div className="flex flex-col md:flex-row items-center justify-center gap-8 md:gap-16 w-full">
+                                    {/* Left Core */}
+                                    <div className="group relative">
+                                        <div className="absolute -inset-2 bg-emerald-500/30 rounded-full blur-xl opacity-0 group-hover:opacity-60 transition duration-500"></div>
+                                        <div className="relative w-48 h-48 bg-gradient-to-b from-[#0F1221] to-black border-2 border-emerald-500/50 rounded-full flex flex-col items-center justify-center shadow-[0_0_30px_rgba(16,185,129,0.15)] group-hover:scale-105 transition-all duration-300 group-hover:border-emerald-400">
+                                            <a href={ltTrainings.new.url} target="_blank" rel="noopener noreferrer" className="flex flex-col items-center">
+                                                <div className="bg-emerald-900/30 p-3 rounded-full border border-emerald-500/30 mb-2 group-hover:scale-110 transition-transform">
+                                                    <Icon name="shield" size={28} className="text-emerald-400" />
+                                                </div>
+                                                <h3 className="text-lg font-bold text-white text-center leading-tight mb-1">新領導團隊<br/>培訓</h3>
+                                                <div className="text-xs font-mono text-emerald-400 bg-emerald-900/40 px-3 py-0.5 rounded-full border border-emerald-500/20">2月</div>
+                                            </a>
+                                            {isAdminMode && (
+                                                <button onClick={() => openEdit('lt', null, 'new')} className="absolute -top-1 -right-1 p-2 bg-gray-700 hover:bg-gray-600 rounded-full text-white transition shadow-lg border border-gray-500">
+                                                    <Icon name="edit-2" size={14} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                    {/* Right Core */}
+                                    <div className="group relative">
+                                        <div className="absolute -inset-2 bg-emerald-500/30 rounded-full blur-xl opacity-0 group-hover:opacity-60 transition duration-500"></div>
+                                        <div className="relative w-48 h-48 bg-gradient-to-b from-[#0F1221] to-black border-2 border-emerald-500/50 rounded-full flex flex-col items-center justify-center shadow-[0_0_30px_rgba(16,185,129,0.15)] group-hover:scale-105 transition-all duration-300 group-hover:border-emerald-400">
+                                            <a href={ltTrainings.mid.url} target="_blank" rel="noopener noreferrer" className="flex flex-col items-center">
+                                                <div className="bg-emerald-900/30 p-3 rounded-full border border-emerald-500/30 mb-2 group-hover:scale-110 transition-transform">
+                                                    <Icon name="target" size={28} className="text-emerald-400" />
+                                                </div>
+                                                <h3 className="text-lg font-bold text-white text-center leading-tight mb-1">領導團隊<br/>期中訓</h3>
+                                                <div className="text-xs font-mono text-emerald-400 bg-emerald-900/40 px-3 py-0.5 rounded-full border border-emerald-500/20">8月</div>
+                                            </a>
+                                            {isAdminMode && (
+                                                <button onClick={() => openEdit('lt', null, 'mid')} className="absolute -top-1 -right-1 p-2 bg-gray-700 hover:bg-gray-600 rounded-full text-white transition shadow-lg border border-gray-500">
+                                                    <Icon name="edit-2" size={14} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* --- TIER 1: MSP (GRAND BASE) --- */}
+                            <div className="group relative w-full z-10 mt-4">
+                                <div className="absolute -inset-2 bg-cyan-500/20 rounded-3xl blur-xl opacity-30 group-hover:opacity-50 transition duration-500"></div>
+                                <div className="relative bg-[#0F1221] border-t-2 border-b-8 border-cyan-500 rounded-3xl p-8 md:p-12 text-center shadow-[0_0_60px_rgba(6,182,212,0.15)] overflow-hidden">
+                                    <div className="absolute top-0 left-0 w-full h-full bg-[linear-gradient(rgba(6,182,212,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(6,182,212,0.05)_1px,transparent_1px)] bg-[size:20px_20px] pointer-events-none"></div>
+
+                                    <div className="relative z-10 flex flex-col items-center mb-10">
+                                        <div className="bg-cyan-900/20 p-5 rounded-full border-2 border-cyan-500/50 mb-4 shadow-[0_0_30px_rgba(6,182,212,0.4)] group-hover:scale-110 transition-transform duration-500">
+                                            <Icon name="rocket" size={48} className="text-cyan-300" />
+                                        </div>
+                                        <h2 className="text-6xl md:text-8xl font-black text-transparent bg-clip-text bg-gradient-to-b from-white via-cyan-100 to-cyan-400 tracking-tighter mb-2 drop-shadow-lg">MSP</h2>
+                                        <p className="text-2xl md:text-3xl font-bold text-cyan-400 tracking-[0.2em] uppercase border-b border-cyan-500/30 pb-2 mb-1">會員成功專案</p>
+                                    </div>
+
+                                    <div className="relative z-10 flex flex-col md:flex-row gap-6 md:gap-8 justify-center w-full max-w-4xl mx-auto">
+                                        {/* Basic */}
+                                        <div className="flex-1 relative group/btn">
+                                            <a href={mspTrainings.basic.url} target="_blank" rel="noopener noreferrer" className="block bg-gradient-to-b from-cyan-900/40 to-[#0a1520] border-2 border-cyan-600/50 hover:border-cyan-400 rounded-2xl p-6 md:p-8 flex flex-col items-center transition-all duration-300 hover:-translate-y-2 hover:shadow-[0_0_40px_rgba(6,182,212,0.3)]">
+                                                <div className="w-full flex justify-between items-start mb-4 border-b border-cyan-500/20 pb-4">
+                                                    <span className="text-cyan-500 font-mono text-xs">LV.01</span>
+                                                    <Icon name="book-open" className="text-cyan-400 group-hover/btn:text-white transition-colors" />
+                                                </div>
+                                                <h3 className="text-4xl font-black text-white mb-2 tracking-wide">初階</h3>
+                                                <p className="text-cyan-200/60 font-bold uppercase tracking-widest text-sm">Basic Foundation</p>
+                                            </a>
+                                            {isAdminMode && (
+                                                <button onClick={() => openEdit('msp', null, 'basic')} className="absolute top-2 right-2 p-2 bg-gray-700 hover:bg-gray-600 rounded-full text-white transition shadow-lg border border-gray-500 z-20">
+                                                    <Icon name="edit-2" size={14} />
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {/* Advanced */}
+                                        <div className="flex-1 relative group/btn">
+                                            <a href={mspTrainings.advanced.url} target="_blank" rel="noopener noreferrer" className="block bg-gradient-to-b from-cyan-900/40 to-[#0a1520] border-2 border-cyan-600/50 hover:border-cyan-400 rounded-2xl p-6 md:p-8 flex flex-col items-center transition-all duration-300 hover:-translate-y-2 hover:shadow-[0_0_40px_rgba(6,182,212,0.3)]">
+                                                <div className="w-full flex justify-between items-start mb-4 border-b border-cyan-500/20 pb-4">
+                                                    <span className="text-cyan-500 font-mono text-xs">LV.02</span>
+                                                    <Icon name="sparkles" className="text-cyan-400 group-hover/btn:text-white transition-colors" />
+                                                </div>
+                                                <h3 className="text-4xl font-black text-white mb-2 tracking-wide">進階</h3>
+                                                <p className="text-cyan-200/60 font-bold uppercase tracking-widest text-sm">Advanced Skills</p>
+                                            </a>
+                                            {isAdminMode && (
+                                                <button onClick={() => openEdit('msp', null, 'advanced')} className="absolute top-2 right-2 p-2 bg-gray-700 hover:bg-gray-600 rounded-full text-white transition shadow-lg border border-gray-500 z-20">
+                                                    <Icon name="edit-2" size={14} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Footer */}
+                        <div className="mt-16 relative w-full max-w-4xl text-center border-t border-cyan-500/20 pt-8">
+                            <div className="flex justify-between items-center text-[10px] text-cyan-500/40 font-mono">
+                                <span>SECURE CONNECTION</span>
+                                <span>BIG TREE DIRECTOR STUDIO</span>
+                                <span>V5.5</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    {/* Copy Button */}
+                    <button 
+                        onClick={handleCopySource}
+                        className="fixed bottom-6 right-6 z-50 p-4 bg-slate-900/80 border border-cyan-500/50 rounded-full text-cyan-400 hover:bg-cyan-500/20 hover:scale-110 hover:shadow-[0_0_20px_rgba(34,211,238,0.6)] transition-all duration-300 group"
+                        title="複製網頁原始碼"
+                    >
+                        <Icon name="code" size={24} />
+                    </button>
+
+                    {/* Edit Modal */}
+                    {editModalOpen && (
+                        <div className="fixed inset-0 bg-black/90 flex items-center justify-center z-50 animate-fade-in p-4">
+                            <div className="bg-gray-900 border border-gray-700 rounded-xl p-6 w-full max-w-md shadow-2xl relative">
+                                <h3 className="text-xl font-bold text-white mb-4 flex items-center">
+                                    <Icon name="link" className="mr-2 text-green-400"/> 編輯報名連結
+                                </h3>
+                                <input 
+                                    type="text" 
+                                    value={editUrl} 
+                                    onChange={(e) => setEditUrl(e.target.value)} 
+                                    className="w-full bg-gray-800 border border-gray-600 rounded p-3 text-white mb-4 focus:border-green-500 outline-none"
+                                    placeholder="https://..."
+                                />
+                                <div className="flex justify-end gap-2">
+                                    <button onClick={() => setEditModalOpen(false)} className="px-4 py-2 text-gray-400 hover:text-white transition">取消</button>
+                                    <button onClick={saveEdit} className="px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded font-bold transition">儲存更新</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Toast Notification */}
+                    <div className={`fixed bottom-24 right-6 z-50 bg-green-500/90 text-white px-6 py-3 rounded-xl shadow-[0_0_20px_rgba(34,199,89,0.4)] backdrop-blur-md transition-all duration-500 transform ${showToast ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0 pointer-events-none'}`}>
+                        <div className="flex items-center font-bold">
+                            <Icon name="check-circle" size={20} className="mr-2" />
+                            原始碼已複製！
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<HeroLearningStairway />);
+    </script>
+</body>
+</html>
